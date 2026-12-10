@@ -85,7 +85,7 @@ class GoogleDrive:
       for file in files:
         if file.get('mimeType') == self.__G_DRIVE_DIR_MIME_TYPE:
             file_path = os.path.join(local_path, file.get('name'))
-            current_dir_id = self.create_directory(file.get('name'))
+            current_dir_id = self.create_directory(file.get('name'), parent_id)
             new_id = self.cloneFolder(file.get('name'), file_path, file.get('id'), current_dir_id)
         else:
             try:
@@ -101,15 +101,41 @@ class GoogleDrive:
 
   @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
     retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
-  def create_directory(self, directory_name):
+  def create_directory(self, directory_name, parent_id=None):
           file_metadata = {
               "name": directory_name,
               "mimeType": self.__G_DRIVE_DIR_MIME_TYPE
           }
-          file_metadata["parents"] = [self.__parent_id]
+          file_metadata["parents"] = [parent_id or self.__parent_id]
           file = self.__service.files().create(supportsTeamDrives=True, body=file_metadata).execute()
           file_id = file.get("id")
           return file_id
+
+  @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
+    retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
+  def create_or_get_default_folder(self, folder_name="Telegram Uploads"):
+      safe_name = folder_name.replace("'", "\\'")
+      q = (
+          f"name = '{safe_name}' and "
+          f"mimeType = '{self.__G_DRIVE_DIR_MIME_TYPE}' and "
+          f"'root' in parents and trashed = false"
+      )
+      response = self.__service.files().list(
+          q=q,
+          spaces='drive',
+          pageSize=1,
+          fields='files(id, name)'
+      ).execute()
+      files = response.get('files', [])
+      if files:
+          return files[0].get('id')
+      file_metadata = {
+          "name": folder_name,
+          "mimeType": self.__G_DRIVE_DIR_MIME_TYPE,
+          "parents": ["root"]
+      }
+      folder = self.__service.files().create(body=file_metadata, fields='id').execute()
+      return folder.get("id")
 
   def clone(self, link):
     self.transferred_size = 0

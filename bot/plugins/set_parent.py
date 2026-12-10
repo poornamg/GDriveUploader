@@ -10,7 +10,13 @@ def _set_parent(client, message):
   user_id = message.from_user.id
   if len(message.command) > 1:
     link = message.command[1]
-    if not 'clear' in link:
+    if link.lower() == 'default':
+      sent_message = message.reply_text('📁 **Setting up default upload folder...**', quote=True)
+      folder_id = GoogleDrive(user_id).create_or_get_default_folder("Telegram Uploads")
+      idsDB._set(user_id, folder_id)
+      LOGGER.info(f'SetParent(default):{user_id}: {folder_id}')
+      sent_message.edit(Messages.PARENT_SET_SUCCESS.format(folder_id, BotCommands.SetFolder[0]))
+    elif not 'clear' in link:
       sent_message = message.reply_text('🕵️**Checking Link...**', quote=True)
       gdrive = GoogleDrive(user_id)
       try:

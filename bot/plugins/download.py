@@ -13,22 +13,29 @@ from pyrogram.errors import FloodWait, RPCError
 def _download(client, message):
   user_id = message.from_user.id
   if not message.media:
-    sent_message = message.reply_text('🕵️**Checking link...**', quote=True)
     if message.command:
-      link = message.command[1]
+      if len(message.command) < 2:
+        message.reply_text(f"❗ **Provide a valid URL.**\n__Usage - /{BotCommands.Download[0]} (Direct Link)__", quote=True)
+        return
+      link = message.text.split(None, 1)[1].strip()
     else:
-      link = message.text
+      link = message.text.strip()
+    sent_message = message.reply_text('🕵️**Checking link...**', quote=True)
     if 'drive.google.com' in link:
       sent_message.edit(Messages.CLONING.format(link))
       LOGGER.info(f'Copy:{user_id}: {link}')
       msg = GoogleDrive(user_id).clone(link)
-      sent_message.edit(msg)
+      try:
+        sent_message.delete()
+      except RPCError:
+        pass
+      message.reply_text(msg, quote=True)
     else:
       if '|' in link:
-        link, filename = link.split('|')
+        link, filename = link.split('|', 1)
         link = link.strip()
-        filename.strip()
-        dl_path = os.path.join(f'{DOWNLOAD_DIRECTORY}/{filename}')
+        filename = filename.strip()
+        dl_path = os.path.join(DOWNLOAD_DIRECTORY, filename)
       else:
         link = link.strip()
         filename = os.path.basename(link)
@@ -39,7 +46,11 @@ def _download(client, message):
       if result == True:
         sent_message.edit(Messages.DOWNLOADED_SUCCESSFULLY.format(os.path.basename(file_path), humanbytes(os.path.getsize(file_path))))
         msg = GoogleDrive(user_id).upload_file(file_path)
-        sent_message.edit(msg)
+        try:
+          sent_message.delete()
+        except RPCError:
+          pass
+        message.reply_text(msg, quote=True)
         LOGGER.info(f'Deleteing: {file_path}')
         os.remove(file_path)
       else:
@@ -58,19 +69,26 @@ def _telegram_file(client, message):
     file = message.audio
   elif message.photo:
   	file = message.photo
-  	file.mime_type = "images/png"
-  	file.file_name = f"IMG-{user_id}-{message.message_id}.png"
+  	file.mime_type = "image/png"
+  	file.file_name = f"IMG-{user_id}-{message.id}.png"
   sent_message.edit(Messages.DOWNLOAD_TG_FILE.format(file.file_name, humanbytes(file.file_size), file.mime_type))
   LOGGER.info(f'Download:{user_id}: {file.file_id}')
+  file_path = None
   try:
     file_path = message.download(file_name=DOWNLOAD_DIRECTORY)
     sent_message.edit(Messages.DOWNLOADED_SUCCESSFULLY.format(os.path.basename(file_path), humanbytes(os.path.getsize(file_path))))
     msg = GoogleDrive(user_id).upload_file(file_path, file.mime_type)
-    sent_message.edit(msg)
+    try:
+      sent_message.delete()
+    except RPCError:
+      pass
+    message.reply_text(msg, quote=True)
   except RPCError:
     sent_message.edit(Messages.WENT_WRONG)
-  LOGGER.info(f'Deleteing: {file_path}')
-  os.remove(file_path)
+  finally:
+    if file_path and os.path.exists(file_path):
+      LOGGER.info(f'Deleting: {file_path}')
+      os.remove(file_path)
 
 @Client.on_message(filters.incoming & filters.private & filters.command(BotCommands.YtDl) & CustomFilters.auth_users)
 def _ytdl(client, message):
@@ -84,7 +102,11 @@ def _ytdl(client, message):
     if result:
       sent_message.edit(Messages.DOWNLOADED_SUCCESSFULLY.format(os.path.basename(file_path), humanbytes(os.path.getsize(file_path))))
       msg = GoogleDrive(user_id).upload_file(file_path)
-      sent_message.edit(msg)
+      try:
+        sent_message.delete()
+      except RPCError:
+        pass
+      message.reply_text(msg, quote=True)
       LOGGER.info(f'Deleteing: {file_path}')
       os.remove(file_path)
     else:

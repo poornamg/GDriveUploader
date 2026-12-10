@@ -9,12 +9,16 @@ def _delete(client, message):
   user_id = message.from_user.id
   if len(message.command) > 1 or message.reply_to_message:
     sent_message = message.reply_text('🕵️**Checking Link...**', quote=True)
+    link = None
     if len(message.command) > 1:
       link = message.command[1]
-    elif message.reply_to_message.entities[1].url:
-      link = message.reply_to_message.entities[1].url
-    else:
-      message.reply_text(Messages.PROVIDE_GDRIVE_URL.format(BotCommands.Delete[0]), quote=True)
+    elif message.reply_to_message and message.reply_to_message.entities:
+      for entity in message.reply_to_message.entities:
+        if getattr(entity, 'url', None):
+          link = entity.url
+          break
+    if not link:
+      sent_message.edit(Messages.PROVIDE_GDRIVE_URL.format(BotCommands.Delete[0]))
       return
     LOGGER.info(f'Delete:{user_id}: {link}')
     result = GoogleDrive(user_id).delete_file(link)

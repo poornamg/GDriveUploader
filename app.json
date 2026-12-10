@@ -10,16 +10,16 @@
       "value": "ANYTHING"
     },
     "BOT_TOKEN": {
-      "description": "Get it from @BotFather"
-      "value": "1628214746:AAF6e7d7hwLDo8xQgyqmzxdhX7r4BXgAtCI"
-    }, 
+      "description": "Get it from @BotFather",
+      "value": ""
+    },
     "APP_ID": {
-      "description": "Your API_ID, Get it from https://my.telegram.org/apps"
-      "value": 1479154
+      "description": "Your API_ID, Get it from https://my.telegram.org/apps",
+      "value": ""
     },
     "API_HASH": {
-      "description": "Your API_HASH, Get it from https://my.telegram.org/apps"
-      "value": "6b21cb22818e09132fb904705c31d3a1"
+      "description": "Your API_HASH, Get it from https://my.telegram.org/apps",
+      "value": ""
     },
     "SUDO_USERS": {
       "description": "List of sudo users ids, seperated by space.",
@@ -35,11 +35,11 @@
     },
     "G_DRIVE_CLIENT_ID": {
       "description": "Google Drive Client ID from Google Cloud Platform",
-      "value": "1030748169170-1bsvmno0i79tm50cdvngkf30v2hhlkr0.apps.googleusercontent.com"
+      "value": ""
     },
     "G_DRIVE_CLIENT_SECRET": {
       "description": "Google Drive Client Secret from Google Cloud Platform",
-      "value": "ELX71rO-wbyBc1K5gM6WPu_A"
+      "value": ""
     }
   },
    "addons": [{

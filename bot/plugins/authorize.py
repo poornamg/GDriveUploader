@@ -8,13 +8,16 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from oauth2client.client import OAuth2WebServerFlow, FlowExchangeError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-from bot.helpers.sql_helper import gDriveDB
+from urllib.parse import urlparse, parse_qs
+from bot.helpers.sql_helper import gDriveDB, idsDB
+from bot.helpers.gdrive_utils import GoogleDrive
 from bot.config import BotCommands
 from bot.helpers.utils import CustomFilters
 
 
-OAUTH_SCOPE = "https://www.googleapis.com/auth/drive"
+OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.file"
 REDIRECT_URI = "http://localhost"
+DEFAULT_UPLOAD_FOLDER = "Telegram Uploads"
 
 flow = None
 
@@ -52,6 +55,7 @@ def _revoke(client, message):
   user_id = message.from_user.id
   try:
     gDriveDB._clear(user_id)
+    idsDB._clear(user_id)
     LOGGER.info(f'Revoked:{user_id}')
     message.reply_text(Messages.REVOKED, quote=True)
   except Exception as e:
@@ -60,7 +64,11 @@ def _revoke(client, message):
 
 @Client.on_message(filters.private & filters.incoming & filters.text & ~CustomFilters.auth_users)
 async def _token(client, message):
-  token = message.text.split()[-1]
+  text = message.text.strip()
+  if text.startswith("http://localhost") and "code=" in text:
+    token = parse_qs(urlparse(text).query).get("code", [""])[0]
+  else:
+    token = text.split()[-1]
   WORD = len(token)
   if WORD > 50 and token[1] == "/":
     creds = None
@@ -69,10 +77,15 @@ async def _token(client, message):
       try:
         user_id = message.from_user.id
         sent_message = await message.reply_text("🕵️**Checking received code...**", quote=True)
-        creds = flow.step2_exchange(message.text)
+        creds = flow.step2_exchange(token)
         gDriveDB._set(user_id, creds)
-        LOGGER.info(f'AuthSuccess: {user_id}')
-        await sent_message.edit(Messages.AUTH_SUCCESSFULLY)
+        folder_id = GoogleDrive(user_id).create_or_get_default_folder(DEFAULT_UPLOAD_FOLDER)
+        idsDB._set(user_id, folder_id)
+        LOGGER.info(f'AuthSuccess: {user_id}, DefaultFolder: {folder_id}')
+        folder_url = f"https://drive.google.com/drive/folders/{folder_id}"
+        await sent_message.edit(
+          f"{Messages.AUTH_SUCCESSFULLY}\n\n📁 **Default Upload Folder:** [{DEFAULT_UPLOAD_FOLDER}]({folder_url})"
+        )
         flow = None
       except FlowExchangeError:
         await sent_message.edit(Messages.INVALID_AUTH_CODE)
