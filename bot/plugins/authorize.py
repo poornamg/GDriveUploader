@@ -15,7 +15,7 @@ from bot.config import BotCommands
 from bot.helpers.utils import CustomFilters
 
 
-OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.file"
+OAUTH_SCOPE = "https://www.googleapis.com/auth/drive"
 REDIRECT_URI = "http://localhost"
 DEFAULT_UPLOAD_FOLDER = "Telegram Uploads"
 

@@ -259,11 +259,7 @@ class GoogleDrive:
           return f"**ERROR:** ```{str(err).replace('>', '').replace('<', '')}```"
       
   def emptyTrash(self):
-    try:
-      self.__service.files().emptyTrash().execute()
-      return Messages.EMPTY_TRASH
-    except HttpError as err:
-      return f"**ERROR:** ```{str(err).replace('>', '').replace('<', '')}```"
+    return "🚫 **Disabled for Safety.**\n__Emptying trash affects your entire Google Drive, so it is disabled while folder-lock mode is active.__"
 
   @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
     retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
