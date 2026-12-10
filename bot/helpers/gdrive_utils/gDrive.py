@@ -243,6 +243,72 @@ class GoogleDrive:
     except HttpError as err:
       return f"**ERROR:** ```{str(err).replace('>', '').replace('<', '')}```"
 
+  @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
+    retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
+  def list_parent_files(self):
+    page_token = None
+    q = f"'{self.__parent_id}' in parents and trashed = false"
+    files = []
+    while True:
+      response = self.__service.files().list(
+          supportsAllDrives=True,
+          includeItemsFromAllDrives=True,
+          q=q,
+          spaces='drive',
+          orderBy='createdTime desc',
+          pageSize=100,
+          fields='nextPageToken, files(id, name, mimeType, size, permissions(id, type, role))',
+          pageToken=page_token
+      ).execute()
+      for file in response.get('files', []):
+        perms = file.get('permissions', [])
+        is_public = any(p.get('type') == 'anyone' for p in perms)
+        is_folder = file.get('mimeType') == self.__G_DRIVE_DIR_MIME_TYPE
+        file_id = file.get('id')
+        url = (
+            self.__G_DRIVE_DIR_BASE_DOWNLOAD_URL.format(file_id)
+            if is_folder
+            else self.__G_DRIVE_BASE_DOWNLOAD_URL.format(file_id)
+        )
+        files.append({
+            'id': file_id,
+            'name': file.get('name', 'Unnamed'),
+            'size': int(file['size']) if file.get('size') else 0,
+            'is_folder': is_folder,
+            'is_public': is_public,
+            'url': url,
+        })
+      page_token = response.get('nextPageToken', None)
+      if page_token is None:
+        break
+    return files
+
+  @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
+    retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
+  def make_public(self, file_id: str):
+    self.__service.permissions().create(
+        fileId=file_id,
+        body={'type': 'anyone', 'role': 'reader'},
+        supportsAllDrives=True
+    ).execute()
+    return self.__G_DRIVE_BASE_DOWNLOAD_URL.format(file_id)
+
+  @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
+    retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
+  def make_private(self, file_id: str):
+    perms = self.__service.permissions().list(
+        fileId=file_id,
+        fields='permissions(id, type)',
+        supportsAllDrives=True
+    ).execute().get('permissions', [])
+    for perm in perms:
+      if perm.get('type') == 'anyone':
+        self.__service.permissions().delete(
+            fileId=file_id,
+            permissionId=perm['id'],
+            supportsAllDrives=True
+        ).execute()
+
 
   def authorize(self, creds):
     return build('drive', 'v3', credentials=creds, cache_discovery=False)
