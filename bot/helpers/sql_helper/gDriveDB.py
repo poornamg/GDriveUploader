@@ -1,5 +1,5 @@
-import pickle
 import threading
+from oauth2client.client import OAuth2Credentials
 from sqlalchemy import Column, BigInteger, String, LargeBinary
 from bot.helpers.sql_helper import BASE, SESSION
 
@@ -24,7 +24,7 @@ def _set(chat_id, credential_string):
         if not saved_cred:
             saved_cred = gDriveCreds(chat_id)
 
-        saved_cred.credential_string = pickle.dumps(credential_string)
+        saved_cred.credential_string = credential_string.to_json().encode("utf-8")
 
         SESSION.add(saved_cred)
         SESSION.commit()
@@ -34,8 +34,11 @@ def search(chat_id):
     with INSERTION_LOCK:
         saved_cred = SESSION.query(gDriveCreds).get(chat_id)
         creds = None
-        if saved_cred is not None:
-            creds = pickle.loads(saved_cred.credential_string)
+        if saved_cred is not None and saved_cred.credential_string:
+            try:
+                creds = OAuth2Credentials.from_json(saved_cred.credential_string.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError, KeyError):
+                creds = None
         return creds
 
 

@@ -1,10 +1,15 @@
 import re
 from pyrogram import filters
+from bot import SUDO_USERS
 from bot.helpers.sql_helper import gDriveDB
 
 
 class CustomFilters:
-    auth_users = filters.create(lambda _, __, message: bool(gDriveDB.search(message.from_user.id)))
+    sudo_users = filters.user(SUDO_USERS) if SUDO_USERS else filters.all
+    auth_users = (
+        filters.create(lambda _, __, message: bool(gDriveDB.search(message.from_user.id)))
+        & (filters.user(SUDO_USERS) if SUDO_USERS else filters.all)
+    )
 
 
 def humanbytes(size: int) -> str:

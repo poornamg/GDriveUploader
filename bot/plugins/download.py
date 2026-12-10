@@ -34,8 +34,8 @@ def _download(client, message):
       if '|' in link:
         link, filename = link.split('|', 1)
         link = link.strip()
-        filename = filename.strip()
-        dl_path = os.path.join(DOWNLOAD_DIRECTORY, filename)
+        filename = os.path.basename(filename.strip())
+        dl_path = os.path.join(DOWNLOAD_DIRECTORY, filename) if filename else DOWNLOAD_DIRECTORY
       else:
         link = link.strip()
         filename = os.path.basename(link)

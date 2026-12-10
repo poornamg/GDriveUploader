@@ -1,10 +1,11 @@
 from bot import SUPPORT_CHAT_LINK
 from pyrogram import Client, filters
 from bot.config import Messages as tr
+from bot.helpers.utils import CustomFilters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 
-@Client.on_message(filters.private & filters.incoming & filters.command(['start']), group=2)
+@Client.on_message(filters.private & filters.incoming & filters.command(['start']) & CustomFilters.sudo_users, group=2)
 def _start(client, message):
     client.send_message(chat_id = message.chat.id,
         text = tr.START_MSG.format(message.from_user.mention),
@@ -12,7 +13,7 @@ def _start(client, message):
     )
 
 
-@Client.on_message(filters.private & filters.incoming & filters.command(['help']), group=2)
+@Client.on_message(filters.private & filters.incoming & filters.command(['help']) & CustomFilters.sudo_users, group=2)
 def _help(client, message):
     client.send_message(chat_id = message.chat.id,
         text = tr.HELP_MSG[1],
@@ -22,7 +23,7 @@ def _help(client, message):
 
 help_callback_filter = filters.create(lambda _, __, query: query.data.startswith('help+'))
 
-@Client.on_callback_query(help_callback_filter)
+@Client.on_callback_query(help_callback_filter & CustomFilters.sudo_users)
 def help_answer(c, callback_query):
     chat_id = callback_query.from_user.id
     message_id = callback_query.message.id

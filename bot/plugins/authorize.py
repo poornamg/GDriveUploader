@@ -19,9 +19,9 @@ OAUTH_SCOPE = "https://www.googleapis.com/auth/drive.file"
 REDIRECT_URI = "http://localhost"
 DEFAULT_UPLOAD_FOLDER = "Telegram Uploads"
 
-flow = None
+flows = {}
 
-@Client.on_message(filters.private & filters.incoming & filters.command(BotCommands.Authorize))
+@Client.on_message(filters.private & filters.incoming & filters.command(BotCommands.Authorize) & CustomFilters.sudo_users)
 async def _auth(client, message):
   user_id = message.from_user.id
   creds = gDriveDB.search(user_id)
@@ -30,7 +30,6 @@ async def _auth(client, message):
     gDriveDB._set(user_id, creds)
     await message.reply_text(Messages.ALREADY_AUTH, quote=True)
   else:
-    global flow
     try:
       flow = OAuth2WebServerFlow(
               G_DRIVE_CLIENT_ID,
@@ -38,6 +37,7 @@ async def _auth(client, message):
               OAUTH_SCOPE,
               redirect_uri=REDIRECT_URI
       )
+      flows[user_id] = flow
       auth_url = flow.step1_get_authorize_url()
       LOGGER.info(f'AuthURL:{user_id}')
       await message.reply_text(
@@ -54,6 +54,7 @@ async def _auth(client, message):
 def _revoke(client, message):
   user_id = message.from_user.id
   try:
+    flows.pop(user_id, None)
     gDriveDB._clear(user_id)
     idsDB._clear(user_id)
     LOGGER.info(f'Revoked:{user_id}')
@@ -62,7 +63,7 @@ def _revoke(client, message):
     message.reply_text(f"**ERROR:** ```{e}```", quote=True)
 
 
-@Client.on_message(filters.private & filters.incoming & filters.text & ~CustomFilters.auth_users)
+@Client.on_message(filters.private & filters.incoming & filters.text & ~CustomFilters.auth_users & CustomFilters.sudo_users)
 async def _token(client, message):
   text = message.text.strip()
   if text.startswith("http://localhost") and "code=" in text:
@@ -71,11 +72,10 @@ async def _token(client, message):
     token = text.split()[-1]
   WORD = len(token)
   if WORD > 50 and token[1] == "/":
-    creds = None
-    global flow
+    user_id = message.from_user.id
+    flow = flows.get(user_id)
     if flow:
       try:
-        user_id = message.from_user.id
         sent_message = await message.reply_text("🕵️**Checking received code...**", quote=True)
         creds = flow.step2_exchange(token)
         gDriveDB._set(user_id, creds)
@@ -86,7 +86,7 @@ async def _token(client, message):
         await sent_message.edit(
           f"{Messages.AUTH_SUCCESSFULLY}\n\n📁 **Default Upload Folder:** [{DEFAULT_UPLOAD_FOLDER}]({folder_url})"
         )
-        flow = None
+        flows.pop(user_id, None)
       except FlowExchangeError:
         await sent_message.edit(Messages.INVALID_AUTH_CODE)
       except Exception as e:
