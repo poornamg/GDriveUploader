@@ -21,7 +21,7 @@ def _render_page(files, page: int):
     page_files = files[start:start + ITEMS_PER_PAGE]
 
     lines = [f"📂 **Files in Upload Folder** (Page {page + 1}/{total_pages} — {total} total)\n"]
-    toggle_buttons = []
+    keyboard = []
 
     for idx, f in enumerate(page_files, start=start + 1):
         icon = "📁" if f['is_folder'] else "📄"
@@ -34,13 +34,11 @@ def _render_page(files, page: int):
         lines.append(f"   └ [{link_label}]({f['url']})")
 
         if f['is_public']:
-            btn = InlineKeyboardButton(f"🔒 Make #{idx} Private", callback_data=f"prv+{f['id']}+{page}")
+            share_btn = InlineKeyboardButton(f"🔒 #{idx} Private", callback_data=f"prv+{f['id']}+{page}")
         else:
-            btn = InlineKeyboardButton(f"🌐 Make #{idx} Public", callback_data=f"pub+{f['id']}+{page}")
-        toggle_buttons.append(btn)
-
-    # Arrange toggle buttons 2 per row
-    keyboard = [toggle_buttons[i:i + 2] for i in range(0, len(toggle_buttons), 2)]
+            share_btn = InlineKeyboardButton(f"🌐 #{idx} Public", callback_data=f"pub+{f['id']}+{page}")
+        del_btn = InlineKeyboardButton(f"🗑️ Delete #{idx}", callback_data=f"del+{f['id']}+{page}")
+        keyboard.append([share_btn, del_btn])
 
     # Pagination row
     nav_row = []
@@ -68,7 +66,7 @@ def _list_files(client, message):
 
 
 list_callback_filter = filters.create(
-    lambda _, __, query: query.data and query.data.startswith(("ls+", "pub+", "prv+"))
+    lambda _, __, query: query.data and query.data.startswith(("ls+", "pub+", "prv+", "del+", "cdel+"))
 )
 
 
@@ -93,6 +91,32 @@ def _list_callback(client, callback_query):
             gdrive.make_private(file_id)
             LOGGER.info(f"MakePrivate:{user_id}:{file_id}")
             callback_query.answer("🔒 Link is now Private!", show_alert=False)
+        elif action == "del":
+            file_id, page = parts[1], int(parts[2])
+            files = gdrive.list_parent_files()
+            target = next((f for f in files if f['id'] == file_id), None)
+            if not target:
+                callback_query.answer("File not found.", show_alert=True)
+                return
+            safe_name = target['name'].replace('`', "'").replace('\n', ' ')
+            confirm_markup = InlineKeyboardMarkup([[
+                InlineKeyboardButton("✅ Yes, Delete Permanently", callback_data=f"cdel+{file_id}+{page}"),
+                InlineKeyboardButton("❌ Cancel", callback_data=f"ls+{page}")
+            ]])
+            callback_query.answer()
+            callback_query.message.edit(
+                f"⚠️ **Confirm Permanent Delete**\n\nAre you sure you want to permanently delete:\n`{safe_name}`?",
+                reply_markup=confirm_markup
+            )
+            return
+        elif action == "cdel":
+            file_id, page = parts[1], int(parts[2])
+            result = gdrive.delete_file_by_id(file_id)
+            LOGGER.info(f"ListDelete:{user_id}:{file_id}")
+            if "Deleted Successfully" in result:
+                callback_query.answer("🗑️ File deleted permanently!", show_alert=False)
+            else:
+                callback_query.answer(result[:180], show_alert=True)
         else:
             callback_query.answer()
             return

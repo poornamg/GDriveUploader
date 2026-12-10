@@ -27,7 +27,11 @@ class GoogleDrive:
     self.__G_DRIVE_BASE_DOWNLOAD_URL = "https://drive.google.com/uc?id={}&export=download"
     self.__G_DRIVE_DIR_BASE_DOWNLOAD_URL = "https://drive.google.com/drive/folders/{}"
     self.__service = self.authorize(gDriveDB.search(user_id))
+    self.__user_id = user_id
     self.__parent_id = idsDB.search_parent(user_id)
+    if not self.__parent_id or self.__parent_id == 'root':
+      self.__parent_id = self.create_or_get_default_folder("Telegram Uploads")
+      idsDB._set(user_id, self.__parent_id)
 
   def getIdFromUrl(self, link: str):
       if "folders" in link or "file" in link:
@@ -216,6 +220,17 @@ class GoogleDrive:
     else:
       return False, Messages.NOT_FOLDER_LINK
 
+  def _is_in_parent_folder(self, file_id: str) -> bool:
+    try:
+      meta = self.__service.files().get(
+          supportsAllDrives=True,
+          fileId=file_id,
+          fields="parents"
+      ).execute()
+      return self.__parent_id in meta.get("parents", [])
+    except HttpError:
+      return False
+
   @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
     retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
   def delete_file(self, link: str):
@@ -223,6 +238,13 @@ class GoogleDrive:
       file_id = self.getIdFromUrl(link)
     except (IndexError, KeyError):
       return Messages.INVALID_GDRIVE_URL
+    return self.delete_file_by_id(file_id)
+
+  @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
+    retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
+  def delete_file_by_id(self, file_id: str):
+    if not self._is_in_parent_folder(file_id):
+      return "🚫 **Access Denied.**\n__This bot is restricted to files inside your dedicated upload folder only.__"
     try:
       self.__service.files().delete(fileId=file_id, supportsTeamDrives=True).execute()
       return Messages.DELETED_SUCCESSFULLY.format(file_id)
@@ -286,6 +308,8 @@ class GoogleDrive:
   @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
     retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
   def make_public(self, file_id: str):
+    if not self._is_in_parent_folder(file_id):
+      raise PermissionError("File is outside the dedicated upload folder.")
     self.__service.permissions().create(
         fileId=file_id,
         body={'type': 'anyone', 'role': 'reader'},
@@ -296,6 +320,8 @@ class GoogleDrive:
   @retry(wait=wait_exponential(multiplier=2, min=3, max=6), stop=stop_after_attempt(5),
     retry=retry_if_exception_type(HttpError), before=before_log(LOGGER, logging.DEBUG))
   def make_private(self, file_id: str):
+    if not self._is_in_parent_folder(file_id):
+      raise PermissionError("File is outside the dedicated upload folder.")
     perms = self.__service.permissions().list(
         fileId=file_id,
         fields='permissions(id, type)',

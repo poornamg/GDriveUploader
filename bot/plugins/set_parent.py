@@ -8,29 +8,11 @@ from bot import LOGGER
 @Client.on_message(filters.private & filters.incoming & filters.command(BotCommands.SetFolder) & CustomFilters.auth_users)
 def _set_parent(client, message):
   user_id = message.from_user.id
-  if len(message.command) > 1:
-    link = message.command[1]
-    if link.lower() == 'default':
-      sent_message = message.reply_text('📁 **Setting up default upload folder...**', quote=True)
-      folder_id = GoogleDrive(user_id).create_or_get_default_folder("Telegram Uploads")
-      idsDB._set(user_id, folder_id)
-      LOGGER.info(f'SetParent(default):{user_id}: {folder_id}')
-      sent_message.edit(Messages.PARENT_SET_SUCCESS.format(folder_id, BotCommands.SetFolder[0]))
-    elif not 'clear' in link:
-      sent_message = message.reply_text('🕵️**Checking Link...**', quote=True)
-      gdrive = GoogleDrive(user_id)
-      try:
-        result, file_id = gdrive.checkFolderLink(link)
-        if result:
-          idsDB._set(user_id, file_id)
-          LOGGER.info(f'SetParent:{user_id}: {file_id}')
-          sent_message.edit(Messages.PARENT_SET_SUCCESS.format(file_id, BotCommands.SetFolder[0]))
-        else:
-          sent_message.edit(file_id)
-      except IndexError:
-        sent_message.edit(Messages.INVALID_GDRIVE_URL)
-    else:
-      idsDB._clear(user_id)
-      message.reply_text(Messages.PARENT_CLEAR_SUCCESS, quote=True)
-  else:
-    message.reply_text(Messages.CURRENT_PARENT.format(idsDB.search_parent(user_id), BotCommands.SetFolder[0]), quote=True)
+  GoogleDrive(user_id)
+  folder_id = idsDB.search_parent(user_id)
+  folder_url = f"https://drive.google.com/drive/folders/{folder_id}"
+  message.reply_text(
+    f"🔒 **Upload Folder Locked**\n__This bot is restricted to your dedicated folder only:__\n[Telegram Uploads]({folder_url}) (`{folder_id}`)",
+    quote=True,
+    disable_web_page_preview=True
+  )
